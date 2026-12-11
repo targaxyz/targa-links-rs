@@ -232,12 +232,13 @@ replay them:
   with a space missing after the full stop). **0** give a medium or high
   finding; 27 lines give a low-confidence hint.
 - `tests/disguised.json`: 334 lines, each holding one link written in one of
-  some 30 ways, with the URL and label expected. **320 (95.8%)** are found
-  with the exact URL and label, **308 (92.2%)** at medium or high
-  confidence. The 14 misses are kept in the file; most are forms this crate
+  some 30 ways, with the URL and label expected. **321 (96.1%)** are found
+  with the exact URL and label, **314 (94.0%)** at medium or high
+  confidence. The 13 misses are kept in the file; most are forms this crate
   does not read yet (see Limits).
 
 `cargo test --test corpora -- --nocapture` prints the rates and every miss.
+The corpora are kept in [targa-testdata](https://github.com/targaxyz/targa-testdata), which holds the same files for every port of the tools; `tests/` carries a byte-for-byte copy.
 
 ## Options
 
