@@ -3,8 +3,8 @@
 
 use serde_json::{json, Value};
 use targa_links::{
-    add_to_group_link, classify, extract, find_links, GroupLinkOptions, InlineKeyboardButton, InlineKeyboardMarkup, Link,
-    LoginUrl, Message, MessageEntity, Options, User, WebAppInfo,
+    add_to_group_link, classify, extract, find_links, GroupLinkOptions, InlineKeyboardButton, InlineKeyboardMarkup,
+    Link, LoginUrl, Message, MessageEntity, Options, User, WebAppInfo,
 };
 
 fn vectors() -> Value {
@@ -93,7 +93,11 @@ fn find_links_vectors() {
     for case in cases {
         let text = case[0].as_str().unwrap();
         assert_eq!(plain_all(&find_links(text, Options::default())), case[1], "{text:?}");
-        assert_eq!(plain_all(&find_links(text, Options { mentions: false })), case[2], "{text:?}");
+        assert_eq!(
+            plain_all(&find_links(text, Options { mentions: false })),
+            case[2],
+            "{text:?}"
+        );
     }
 }
 
@@ -129,7 +133,12 @@ fn add_to_group_link_vectors() {
     let cases = v["builder"].as_array().unwrap();
     assert_eq!(cases.len(), 300);
     for case in cases {
-        let rights: Vec<&str> = case[1].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect();
+        let rights: Vec<&str> = case[1]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r.as_str().unwrap())
+            .collect();
         let options = GroupLinkOptions {
             rights: &rights,
             source: case[2].as_str(),

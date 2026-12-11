@@ -106,9 +106,7 @@ fn parts(url: &str) -> Option<Parts<'_>> {
     }
     let end = rest.find(['?', '#']).unwrap_or(rest.len());
     let path = &rest[..end];
-    let query = rest[end..]
-        .strip_prefix('?')
-        .map(|q| q.split('#').next().unwrap_or(""));
+    let query = rest[end..].strip_prefix('?').map(|q| q.split('#').next().unwrap_or(""));
     Some(Parts {
         scheme,
         authority,

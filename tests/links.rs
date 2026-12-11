@@ -1,8 +1,8 @@
 //! The Python package's unit tests (tests/test_links.py), ported one for one.
 
 use targa_links::{
-    add_to_group_link, classify, extract, find_links, Error, GroupLinkOptions, InlineKeyboardButton, Kind, Link, Message,
-    MessageEntity, Options, Source, ADMIN_RIGHTS, KINDS, SOURCES,
+    add_to_group_link, classify, extract, find_links, Error, GroupLinkOptions, InlineKeyboardButton, Kind, Link,
+    Message, MessageEntity, Options, Source, ADMIN_RIGHTS, KINDS, SOURCES,
 };
 
 fn find(text: &str) -> Vec<Link> {
@@ -114,14 +114,20 @@ fn spaced_invite() {
     let links = find("join t . me/+AbCdEf");
     assert_eq!(links.len(), 1);
     let link = &links[0];
-    assert_eq!((link.kind, link.param.as_deref(), link.source), (Kind::Invite, Some("AbCdEf"), Source::Spaced));
+    assert_eq!(
+        (link.kind, link.param.as_deref(), link.source),
+        (Kind::Invite, Some("AbCdEf"), Source::Spaced)
+    );
 }
 
 #[test]
 fn mentions() {
     let links = find("DM @helpdesk_bot or @durov, not a@b.com or @abc");
     let got: Vec<_> = links.iter().map(|l| (l.username.as_deref(), l.kind)).collect();
-    assert_eq!(got, [(Some("helpdesk_bot"), Kind::Bot), (Some("durov"), Kind::Username)]);
+    assert_eq!(
+        got,
+        [(Some("helpdesk_bot"), Kind::Bot), (Some("durov"), Kind::Username)]
+    );
     assert!(find_links("DM @durov", Options { mentions: false }).is_empty());
 }
 
@@ -164,7 +170,12 @@ fn extract_every_source() {
             (Source::Spaced, Kind::Invite, "https://t.me/+Secret", None),
             (Source::Hidden, Kind::Web, "https://evil.example/p", Some("details")),
             (Source::Mention, Kind::Bot, "https://t.me/gift_bot", None),
-            (Source::Button, Kind::Bot, "https://t.me/claim_bot?start=x", Some("Claim")),
+            (
+                Source::Button,
+                Kind::Bot,
+                "https://t.me/claim_bot?start=x",
+                Some("Claim")
+            ),
             (Source::Button, Kind::MiniApp, "https://app.example", Some("Open")),
             (Source::Button, Kind::Web, "https://login.example", Some("Log in")),
         ]
@@ -288,10 +299,17 @@ fn group(rights: &'static [&'static str], source: Option<&'static str>) -> Group
 #[test]
 fn add_to_group() {
     assert_eq!(
-        add_to_group_link("@my_bot", &group(&["delete_messages", "restrict_members"], Some("site"))).unwrap(),
+        add_to_group_link(
+            "@my_bot",
+            &group(&["delete_messages", "restrict_members"], Some("site"))
+        )
+        .unwrap(),
         "https://t.me/my_bot?startgroup=site&admin=delete_messages+restrict_members"
     );
-    assert_eq!(add_to_group_link("my_bot", &group(&[], None)).unwrap(), "https://t.me/my_bot?startgroup");
+    assert_eq!(
+        add_to_group_link("my_bot", &group(&[], None)).unwrap(),
+        "https://t.me/my_bot?startgroup"
+    );
     assert_eq!(
         add_to_group_link("my_bot", &group(&[], Some("x-1_y"))).unwrap(),
         "https://t.me/my_bot?startgroup=x-1_y"
@@ -313,7 +331,10 @@ fn add_to_channel() {
         add_to_group_link("my_bot", &channel(&["post_messages"], None)).unwrap(),
         "https://t.me/my_bot?startchannel&admin=post_messages"
     );
-    assert_eq!(add_to_group_link("my_bot", &channel(&[], None)), Err(Error::ChannelNeedsRight));
+    assert_eq!(
+        add_to_group_link("my_bot", &channel(&[], None)),
+        Err(Error::ChannelNeedsRight)
+    );
     assert_eq!(
         add_to_group_link("my_bot", &channel(&["post_messages"], Some("x"))),
         Err(Error::ChannelSource)
@@ -332,7 +353,11 @@ fn add_to_group_rejects() {
             source: Some(source),
             ..Default::default()
         };
-        assert_eq!(add_to_group_link("my_bot", &options), Err(Error::BadSource), "{source:?}");
+        assert_eq!(
+            add_to_group_link("my_bot", &options),
+            Err(Error::BadSource),
+            "{source:?}"
+        );
     }
 }
 
@@ -434,7 +459,14 @@ fn spaced_links_any_case() {
 #[test]
 fn bad_offsets_are_safe() {
     let text = "a😀 t.me/durov";
-    for (offset, length) in [(0, usize::MAX), (usize::MAX, usize::MAX), (2, 1), (1, 1), (500, 3), (3, 0)] {
+    for (offset, length) in [
+        (0, usize::MAX),
+        (usize::MAX, usize::MAX),
+        (2, 1),
+        (1, 1),
+        (500, 3),
+        (3, 0),
+    ] {
         for kind in ["url", "text_link", "mention", "text_mention", "bold"] {
             let message = Message {
                 text: Some(text.into()),

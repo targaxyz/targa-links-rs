@@ -34,9 +34,7 @@ fn in_url(c: char) -> bool {
 
 /// Where the run of link characters starting at `from` ends.
 fn url_run(text: &str, from: usize) -> usize {
-    text[from..]
-        .find(|c| !in_url(c))
-        .map_or(text.len(), |n| from + n)
+    text[from..].find(|c| !in_url(c)).map_or(text.len(), |n| from + n)
 }
 
 /// A domain label at `at`: a letter or digit, then up to 62 letters, digits
@@ -187,11 +185,7 @@ pub(crate) fn mentions(text: &str) -> Vec<&str> {
         let free = !prev.is_some_and(|p| is_word(p) || matches!(p, '@' | '/' | '.'));
         if c == '@' && free && bytes.get(start).is_some_and(u8::is_ascii_alphabetic) {
             // 4 to 32 characters, and the name must end there.
-            let len = bytes[start..]
-                .iter()
-                .take(33)
-                .take_while(|&&b| is_name_byte(b))
-                .count();
+            let len = bytes[start..].iter().take(33).take_while(|&&b| is_name_byte(b)).count();
             let end = start + len;
             let ends = !text[end..].chars().next().is_some_and(is_word);
             if (4..=32).contains(&len) && ends {
@@ -297,11 +291,7 @@ pub(crate) fn spaced_links(text: &str) -> Vec<String> {
     while at < s.len() {
         let free = at == 0 || !(is_word(s[at - 1]) || s[at - 1] == '.');
         let found = if free && s[at].eq_ignore_ascii_case(&'t') {
-            spaced_tail(&s, at + 1).or_else(|| {
-                word_at(&s, at, "telegram")
-                    .then(|| spaced_tail(&s, at + 8))
-                    .flatten()
-            })
+            spaced_tail(&s, at + 1).or_else(|| word_at(&s, at, "telegram").then(|| spaced_tail(&s, at + 8)).flatten())
         } else {
             None
         };
@@ -340,7 +330,10 @@ mod tests {
     #[test]
     fn trimming() {
         assert_eq!(trim("https://x.com/p)."), "https://x.com/p");
-        assert_eq!(trim("https://en.wikipedia.org/wiki/Foo_(bar))"), "https://en.wikipedia.org/wiki/Foo_(bar)");
+        assert_eq!(
+            trim("https://en.wikipedia.org/wiki/Foo_(bar))"),
+            "https://en.wikipedia.org/wiki/Foo_(bar)"
+        );
         assert_eq!(trim("x.com/[a]]"), "x.com/[a]");
         assert_eq!(trim("x.com/a»”’"), "x.com/a");
         assert_eq!(trim("...."), "");

@@ -544,7 +544,11 @@ fn entity_links(text: &str, entities: &[(&MessageEntity, String)], found: &mut V
             }
             "text_mention" => {
                 if let Some(user) = e.user {
-                    found.push(link(format!("tg://user?id={}", user.id), Source::Mention, Some(shown(e))));
+                    found.push(link(
+                        format!("tg://user?id={}", user.id),
+                        Source::Mention,
+                        Some(shown(e)),
+                    ));
                 }
             }
             _ => {}
