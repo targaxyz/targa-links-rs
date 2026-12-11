@@ -9,6 +9,14 @@ Telegram functions (`extract`, `find_links`, `classify`,
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-11
+
+### Changed
+
+- Examples, docs and tests use only fictional contacts: example domains,
+  sample mailboxes, demo handles and fictional phone ranges. No change to the
+  library.
+
 ## [0.2.1] - 2026-12-11
 
 ### Changed
