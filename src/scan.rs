@@ -20,7 +20,7 @@ const DOTS: [char; 9] = [
 ];
 
 /// Invisible characters dropped before looking for spaced-out links.
-fn is_invisible(c: char) -> bool {
+pub(crate) fn is_invisible(c: char) -> bool {
     matches!(
         c,
         '\u{ad}' | '\u{34f}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}'
@@ -28,12 +28,12 @@ fn is_invisible(c: char) -> bool {
 }
 
 /// May a link go on with `c`? Not through whitespace, "<", ">" or a quote.
-fn in_url(c: char) -> bool {
+pub(crate) fn in_url(c: char) -> bool {
     !(is_space(c) || matches!(c, '<' | '>' | '"'))
 }
 
 /// Where the run of link characters starting at `from` ends.
-fn url_run(text: &str, from: usize) -> usize {
+pub(crate) fn url_run(text: &str, from: usize) -> usize {
     text[from..].find(|c| !in_url(c)).map_or(text.len(), |n| from + n)
 }
 
@@ -122,7 +122,7 @@ fn glued(prev: Option<char>) -> bool {
 
 /// `url` without the punctuation that follows a link in a sentence, and
 /// without closing brackets that were never opened inside it.
-fn trim(url: &str) -> &str {
+pub(crate) fn trim(url: &str) -> &str {
     let count = |c: char| url.matches(c).count();
     let (round, square) = (count('('), count('['));
     let (mut round_closed, mut square_closed) = (count(')'), count(']'));

@@ -19,4 +19,11 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "findings"
+path = "fuzz_targets/findings.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]

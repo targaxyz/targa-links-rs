@@ -261,3 +261,162 @@ fn long_whitespace_runs_stay_fast() {
         assert!(start.elapsed() < Duration::from_millis(500));
     }
 }
+
+/// Pieces that look like the start of a disguised link, a Markdown link or
+/// an HTML link, repeated without ever finishing, or always finishing.
+fn disguise_inputs() -> Vec<String> {
+    let mut inputs: Vec<String> = [
+        "a . ",
+        "a .",
+        "a. ",
+        "a dot ",
+        " dot",
+        "a dot b dot ",
+        "a [.] ",
+        "a[.]",
+        "a[.",
+        "a(dot)",
+        "a (dot",
+        "a{.}b",
+        "a<dot>",
+        "a[точка]",
+        "a точка ",
+        "a,b",
+        "a , b",
+        "a·b·",
+        "a.b , ",
+        "a.b . c.d ",
+        "x . x . x . x . x . x . ",
+        "x dot com ",
+        "x . com ",
+        "x . com/",
+        "x.com / a / b / c / d / ",
+        "t . me / a / b / c / ",
+        "t,me/",
+        "wa . me / ",
+        "www.",
+        "www . ",
+        "hxxp://",
+        "hxxps[:]//",
+        "hxxp://a[.]",
+        "https : // ",
+        "https : // a . ",
+        "https[://]",
+        "http :",
+        "skype:",
+        "skype:a",
+        "whatsapp://",
+        "weixin://dl/",
+        "ａ．",
+        "ｅ．ｃｏｍ",
+        "a。",
+        "a\u{200b}.",
+        "a\u{200b}",
+        "\u{200b}a.\u{200b}",
+        "a.b\u{ad}",
+        "访问a.com",
+        "a.com访问",
+        "点",
+        "1.2.3.4",
+        "1.2.3.4:",
+        "1.2.3.4:80/a",
+        "a.com@",
+        "a.b.",
+        "A.B",
+        "a.com.{",
+        "[",
+        "](",
+        "[a](",
+        "[a](b",
+        "[a](<",
+        "[a](b \"",
+        "[a](b)",
+        "![a](",
+        "\\[",
+        "<a ",
+        "<a href=",
+        "<a href=\"",
+        "<a href='a.com'",
+        "<a >",
+        "<a href=a.com>",
+        "<a href=a.com>x</a>",
+        "</a",
+        "</a>",
+        "&",
+        "&#",
+        "&amp;",
+        "<",
+        ">",
+        "\"",
+    ]
+    .iter()
+    .map(|piece| fill(piece))
+    .collect();
+    for (head, run, tail) in [
+        ("a", " ", ".com"),
+        ("a .", " ", "com"),
+        ("a", " ", "dot com"),
+        ("a dot", " ", "com"),
+        ("a", ".a", " . com"),
+        ("a", " . a", ".com"),
+        ("https", " ", "://a.com"),
+        ("https :", " ", "//a.com"),
+        ("https://a", " . a", ""),
+        ("a.com/", "(", ")"),
+        ("a.com/", "`", ""),
+        ("a.com/", "](", ""),
+        ("t . me", " ", "/a"),
+        ("t . me /", " ", "a"),
+        ("a", "\u{200b}", ".com"),
+        ("a.", "\u{200b}", "com"),
+        ("a", "[", ".]com"),
+        ("a[", " ", ".]com"),
+        ("[a](", "(", ")"),
+        ("[a](b", " ", ")"),
+        ("[a](b \"", "t", "\")"),
+        ("[", "[", "](a.com)"),
+        ("<a ", "x ", "href=a.com>"),
+        ("<a href=\"", "a", "\">"),
+        ("<a href=a.com>", "x", "</a>"),
+        ("<a href=a.com>", "<", "</a>"),
+        ("<a href=a.com", " ", ">"),
+        ("", "<a x=\"", ">"),
+        ("", "&#x", ";"),
+    ] {
+        inputs.push(format!("{head}{}{tail}", fill(run)));
+    }
+    inputs
+}
+
+#[test]
+fn findings_stay_fast() {
+    let options = targa_links::FindOptions::new().mentions(true);
+    for (n, input) in inputs().into_iter().chain(disguise_inputs()).enumerate() {
+        timed("findings", &input, || {
+            targa_links::findings_with(&input, &options);
+        });
+        if n % 3 == 0 {
+            timed("app_link", &input, || {
+                targa_links::app_link(&input);
+            });
+        }
+    }
+}
+
+#[test]
+fn marked_up_findings_stay_fast() {
+    let options = targa_links::FindOptions::new();
+    for (n, input) in inputs().into_iter().step_by(5).chain(disguise_inputs()).enumerate() {
+        timed("findings_markdown", &input, || {
+            targa_links::findings_markdown(&input, &options);
+        });
+        timed("findings_html", &input, || {
+            targa_links::findings_html(&input, &options);
+        });
+        if n % 3 == 0 {
+            timed("is_deceptive", &input, || {
+                targa_links::is_deceptive(&input, &input);
+            });
+        }
+    }
+}

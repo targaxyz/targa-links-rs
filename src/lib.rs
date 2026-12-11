@@ -1,10 +1,42 @@
-//! Find every link in a chat message, including the hidden and disguised ones.
+//! Finds every link in a message on any platform, including hidden and
+//! disguised ones, and says which app it leads to.
 //!
-//! Spam, scams and abuse rarely show their link plainly. It sits behind
-//! innocent words, on an inline button, in an @mention, or broken up as
-//! "t . me/+AbC" so the app does not make it clickable and a link filter does
-//! not see it. This crate finds them all and says what each one is and where
-//! it was.
+//! Spam, scams and abuse rarely show their link plainly. It is written as
+//! "hxxp://example[.]com" or "wa . me/1555…" so the app does not make it
+//! clickable and a link filter does not see it, set in fullwidth letters,
+//! split by invisible characters, or put behind innocent words. This crate
+//! finds them all, gives each one back as a normal URL with its place in
+//! the text, and says whether it is a WhatsApp invite, a Telegram bot, a
+//! Discord server, a Signal chat or a plain website.
+//!
+//! For any chat app, dating app, job board or marketplace:
+//!
+//! - [`findings`] and [`findings_with`] read plain text and return one
+//!   [`Finding`] per link: label, URL, span, confidence and reasons.
+//! - [`app_links`] and [`app_links_with`] return the same links as
+//!   [`AppLink`]s, with the app, the [`Form`] and the handle or code as
+//!   separate fields. [`app_link`] reads one URL.
+//! - [`findings_markdown`] and [`findings_html`] also read the links behind
+//!   words; [`is_deceptive`] says whether the words shown read as a
+//!   different link than the one they lead to.
+//! - [`FindOptions`] holds the allow list for the platform's own hosts and
+//!   the switches.
+//!
+//! ```
+//! use targa_links::{findings, Confidence};
+//!
+//! let text = "new group 👉 chat[.]whatsapp[.]com/AbC123, or t . me/+XyZ789";
+//! let found = findings(text);
+//! assert_eq!(found[0].label, "whatsapp_invite");
+//! assert_eq!(found[0].value, "https://chat.whatsapp.com/AbC123");
+//! assert_eq!(found[0].span.unwrap().slice(text), Some("chat[.]whatsapp[.]com/AbC123"));
+//! assert!(found[0].has_reason("defanged"));
+//! assert_eq!(found[1].label, "telegram_invite");
+//! assert_eq!(found[1].value, "https://t.me/+XyZ789");
+//! assert_eq!(found[1].confidence, Confidence::High);
+//! ```
+//!
+//! For Telegram, in depth:
 //!
 //! - [`extract`] reads a whole [`Message`]: the text or caption, its
 //!   entities, spaced-out links and the inline keyboard.
@@ -13,9 +45,6 @@
 //!   a username, a website and so on ([`Kind`]).
 //! - [`add_to_group_link`] builds the link that adds your own bot to a group
 //!   with the admin rights it needs.
-//!
-//! Today the crate understands Telegram's link formats in depth; a link to
-//! anywhere else is labelled [`Kind::Web`].
 //!
 //! ```
 //! use targa_links::{extract, InlineKeyboardButton, Kind, Message, MessageEntity, Options, Source};
@@ -43,7 +72,8 @@
 //!
 //! - `serde` (off by default): `Deserialize` for [`Message`] and its parts,
 //!   so the JSON of a Bot API message reads directly, and `Serialize` and
-//!   `Deserialize` for [`Link`], [`Kind`] and [`Source`].
+//!   `Deserialize` for [`Link`], [`Kind`], [`Source`], [`AppLink`], [`Form`]
+//!   and [`Finding`].
 //!
 //! # Guarantees
 //!
@@ -54,7 +84,11 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod apps;
 mod chars;
+mod find;
+mod json;
+mod markup;
 mod message;
 mod parse;
 mod scan;
@@ -63,7 +97,15 @@ mod tlds;
 use std::collections::HashSet;
 use std::fmt;
 
+pub use apps::{app_link, apps, AppLink, Form, FORMS};
 pub use message::{InlineKeyboardButton, InlineKeyboardMarkup, LoginUrl, Message, MessageEntity, User, WebAppInfo};
+/// The result type the Targa tools share, re-exported whole.
+pub use targa_finding;
+/// [`targa_finding::Kind`]: what a [`Finding`] is in broad terms. Every
+/// finding of this crate is a `Link`. Renamed here because [`Kind`] is what
+/// a Telegram link points to.
+pub use targa_finding::Kind as FindingKind;
+pub use targa_finding::{Confidence, Finding, Reason, Span};
 
 /// What a link points to. See [`classify`].
 ///
@@ -421,17 +463,20 @@ fn link(url: String, source: Source, label: Option<String>) -> Link {
     link_to(url, target, source, label)
 }
 
-fn link_to(url: String, target: parse::Target, source: Source, label: Option<String>) -> Link {
+/// Do the words of `label` read as a link, and as none that leads to `target`?
+fn deceptive(label: &str, target: &parse::Target) -> bool {
     fn key<'a>(host: &'a str, username: &Option<String>) -> (&'a str, String) {
         let username = username.as_deref().unwrap_or("").to_ascii_lowercase();
         (host.strip_prefix("www.").unwrap_or(host), username)
     }
+    let shown = scan::visible_links(label);
+    let wanted = key(&target.host, &target.username);
+    !shown.is_empty() && shown.iter().all(|(_, t)| key(&t.host, &t.username) != wanted)
+}
+
+fn link_to(url: String, target: parse::Target, source: Source, label: Option<String>) -> Link {
     // Deceptive: the label shows links, and none of them is this one.
-    let deceptive = label.as_deref().is_some_and(|label| {
-        let shown = scan::visible_links(label);
-        let wanted = key(&target.host, &target.username);
-        !shown.is_empty() && shown.iter().all(|(_, t)| key(&t.host, &t.username) != wanted)
-    });
+    let deceptive = label.as_deref().is_some_and(|label| deceptive(label, &target));
     Link {
         url,
         kind: target.kind,
@@ -442,6 +487,28 @@ fn link_to(url: String, target: parse::Target, source: Source, label: Option<Str
         label,
         deceptive,
     }
+}
+
+/// Do the words shown for a link read as a different link than the one they
+/// lead to?
+///
+/// For any platform that gives link text and target separately (Markdown,
+/// HTML, rich text). True when `label_text` itself shows one or more links
+/// and none of them has the host of `url` (and, for Telegram links, the
+/// account). Words that show no link are never deceptive. This is the check
+/// behind [`Link::deceptive`].
+///
+/// ```
+/// use targa_links::is_deceptive;
+///
+/// assert!(is_deceptive("paypal.com", "https://paypa1.example/login"));
+/// assert!(is_deceptive("Log in at https://bank.example", "http://203.0.113.7/"));
+/// assert!(is_deceptive("t.me/durov", "https://t.me/durov_support"));
+/// assert!(!is_deceptive("www.example.com/help", "https://example.com/"));
+/// assert!(!is_deceptive("click here", "https://anything.example"));
+/// ```
+pub fn is_deceptive(label_text: &str, url: &str) -> bool {
+    deceptive(label_text, &parse::classify(&parse::absolute(url)))
 }
 
 /// Links written in plain `text`: shown links, spaced-out Telegram links and
@@ -728,6 +795,495 @@ pub fn add_to_group_link(bot: &str, options: &GroupLinkOptions<'_>) -> Result<St
         query.push_str(&wanted.join("+"));
     }
     Ok(format!("https://t.me/{name}?{query}"))
+}
+
+/// How [`findings_with`], [`app_links_with`], [`findings_markdown`] and
+/// [`findings_html`] read a text.
+///
+/// Built with [`FindOptions::new`] and the methods below, so options can be
+/// added later without breaking callers. (The older [`Options`] belongs to
+/// [`extract`] and [`find_links`].)
+///
+/// ```
+/// use targa_links::{findings_with, Confidence, FindOptions};
+///
+/// let options = FindOptions::new().allow("example.com").min_confidence(Confidence::Medium);
+/// let found = findings_with("see docs.example.com/start and evil.example.net", &options);
+/// assert_eq!(found.len(), 1);
+/// assert_eq!(found[0].value, "https://evil.example.net");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct FindOptions {
+    /// Hosts that are the platform's own and are never reported. An entry
+    /// covers the host itself and every subdomain: "example.com" covers
+    /// "example.com", "www.example.com" and "a.b.example.com", but not
+    /// "notexample.com" or "example.com.evil.net". The host is the one a
+    /// browser would open, so `https://example.com@evil.net` is not covered.
+    /// "t.me" also covers Telegram's other hosts, "telegram.me" and
+    /// "telegram.dog".
+    pub allow: Vec<String>,
+    /// Report links written in full, with a scheme (`true` by default).
+    pub plain: bool,
+    /// Report links written without a scheme, such as "example.com/a"
+    /// (`true` by default).
+    pub schemeless: bool,
+    /// Report disguised links: defanged, spaced out, spelled with "dot" or
+    /// a dot look-alike, in fullwidth characters, or with invisible
+    /// characters inside (`true` by default).
+    pub disguised: bool,
+    /// Report @usernames as links to Telegram accounts (`false` by default:
+    /// on other platforms an @name is not a Telegram link).
+    pub mentions: bool,
+    /// Leave out links below this confidence ([`Confidence::Low`] by
+    /// default, which reports everything).
+    pub min_confidence: Confidence,
+}
+
+impl Default for FindOptions {
+    fn default() -> Self {
+        FindOptions {
+            allow: Vec::new(),
+            plain: true,
+            schemeless: true,
+            disguised: true,
+            mentions: false,
+            min_confidence: Confidence::Low,
+        }
+    }
+}
+
+impl FindOptions {
+    /// The defaults: everything reported except @mentions, nothing allowed.
+    ///
+    /// ```
+    /// use targa_links::FindOptions;
+    ///
+    /// assert_eq!(FindOptions::new(), FindOptions::default());
+    /// ```
+    pub fn new() -> Self {
+        FindOptions::default()
+    }
+
+    /// Adds a host to the allow list (see [`FindOptions::allow`]). Case and
+    /// a leading "*." or "." do not matter.
+    ///
+    /// ```
+    /// use targa_links::{findings_with, FindOptions};
+    ///
+    /// let options = FindOptions::new().allow("myapp.example");
+    /// assert!(findings_with("https://help.myapp.example/faq", &options).is_empty());
+    /// assert_eq!(findings_with("https://myapp.example.evil.net", &options).len(), 1);
+    /// assert_eq!(findings_with("https://myapp.example@evil.net", &options).len(), 1);
+    /// ```
+    #[must_use]
+    pub fn allow(mut self, host: impl Into<String>) -> Self {
+        self.allow.push(host.into());
+        self
+    }
+
+    /// Turns links written in full, with a scheme, on or off.
+    ///
+    /// ```
+    /// use targa_links::{findings_with, FindOptions};
+    ///
+    /// let options = FindOptions::new().plain(false);
+    /// assert!(findings_with("https://example.com", &options).is_empty());
+    /// ```
+    #[must_use]
+    pub fn plain(mut self, on: bool) -> Self {
+        self.plain = on;
+        self
+    }
+
+    /// Turns links written without a scheme on or off.
+    ///
+    /// ```
+    /// use targa_links::{findings_with, FindOptions};
+    ///
+    /// let options = FindOptions::new().schemeless(false);
+    /// let found = findings_with("example.com or https://example.org", &options);
+    /// assert_eq!(found.len(), 1);
+    /// assert_eq!(found[0].value, "https://example.org");
+    /// ```
+    #[must_use]
+    pub fn schemeless(mut self, on: bool) -> Self {
+        self.schemeless = on;
+        self
+    }
+
+    /// Turns disguised links on or off.
+    ///
+    /// ```
+    /// use targa_links::{findings_with, FindOptions};
+    ///
+    /// let options = FindOptions::new().disguised(false);
+    /// assert!(findings_with("hxxp://example[.]com", &options).is_empty());
+    /// ```
+    #[must_use]
+    pub fn disguised(mut self, on: bool) -> Self {
+        self.disguised = on;
+        self
+    }
+
+    /// Turns @mentions, read as Telegram links, on or off.
+    ///
+    /// ```
+    /// use targa_links::{findings_with, FindOptions};
+    ///
+    /// let found = findings_with("write to @some_bot", &FindOptions::new().mentions(true));
+    /// assert_eq!((found[0].label.as_str(), found[0].value.as_str()), ("telegram_bot", "https://t.me/some_bot"));
+    /// assert!(found[0].has_reason("mention"));
+    /// ```
+    #[must_use]
+    pub fn mentions(mut self, on: bool) -> Self {
+        self.mentions = on;
+        self
+    }
+
+    /// Sets the lowest confidence reported.
+    ///
+    /// ```
+    /// use targa_links::{findings_with, Confidence, FindOptions};
+    ///
+    /// // "yes.no" ends like a Norwegian domain; it is reported as a hint only.
+    /// assert_eq!(findings_with("yes.no", &FindOptions::new())[0].confidence, Confidence::Low);
+    /// assert!(findings_with("yes.no", &FindOptions::new().min_confidence(Confidence::Medium)).is_empty());
+    /// ```
+    #[must_use]
+    pub fn min_confidence(mut self, lowest: Confidence) -> Self {
+        self.min_confidence = lowest;
+        self
+    }
+
+    /// Is `host` on the allow list?
+    fn allows(&self, host: &str) -> bool {
+        self.allow.iter().any(|entry| {
+            let entry = entry.trim().trim_start_matches("*.").trim_matches('.');
+            let tail = host.len().checked_sub(entry.len()).and_then(|at| host.get(at..));
+            let whole = !entry.is_empty() && tail.is_some_and(|tail| tail.eq_ignore_ascii_case(entry));
+            whole && (host.len() == entry.len() || host[..host.len() - entry.len()].ends_with('.'))
+        })
+    }
+
+    /// Is a link written this way wanted?
+    fn wants(&self, flags: u16) -> bool {
+        if flags & find::DISGUISES != 0 {
+            self.disguised
+        } else if flags & find::SCHEME != 0 {
+            self.plain
+        } else {
+            self.schemeless
+        }
+    }
+}
+
+/// The reasons that say how a link was written, from the scanner's flags.
+fn written(flags: u16) -> Vec<Reason> {
+    let all = [
+        (
+            find::DEFANGED,
+            "defanged",
+            "The link is written with brackets around a dot or with \"hxxp\", so apps do not make it clickable.",
+        ),
+        (
+            find::SPACED,
+            "spaced",
+            "The link is broken up with spaces, so apps do not make it clickable.",
+        ),
+        (
+            find::DOT_WORD,
+            "dot_as_word",
+            "The dot of the link is written as the word \"dot\".",
+        ),
+        (
+            find::DOT_LOOKALIKE,
+            "dot_lookalike",
+            "A character that looks like a dot stands in for the dot of the link.",
+        ),
+        (
+            find::FULLWIDTH,
+            "fullwidth",
+            "The link is written with fullwidth or other compatibility characters.",
+        ),
+        (
+            find::INVISIBLE,
+            "invisible_characters",
+            "Invisible characters are placed inside the link.",
+        ),
+        (
+            find::UNCOMMON_TLD,
+            "uncommon_tld",
+            "The name ends like a domain, but the ending is also an ordinary word or file type, so this may not be a link.",
+        ),
+        (
+            find::MISSING_SPACE,
+            "missing_space",
+            "This reads like two sentences with the space after the full stop left out, so it may not be a link.",
+        ),
+        (
+            find::CODE_NAME,
+            "code_name",
+            "The name starts the way a property is read in code (\"self.\", \"s.\"), so it may not be a link.",
+        ),
+        (
+            find::PRODUCT_NAME,
+            "product_name",
+            "The name is also the name of a well-known product, so this may not be a link.",
+        ),
+    ];
+    let mut reasons = Vec::new();
+    if flags & find::SCHEME == 0 {
+        reasons.push(apps::reason(
+            "no_scheme",
+            "The link is written without \"http://\" or \"https://\".",
+        ));
+    } else if flags & find::DISGUISES == 0 {
+        reasons.push(apps::reason("plain", "The link is written in full, with its scheme."));
+    }
+    for (flag, code, detail) in all {
+        if flags & flag != 0 {
+            reasons.push(apps::reason(code, detail));
+        }
+    }
+    reasons
+}
+
+/// The host a browser opens for `link`, for the allow list.
+fn opened_host(link: &AppLink) -> String {
+    parse::split(&link.url).map_or_else(String::new, |split| split.host)
+}
+
+/// A link found by the scanner, labelled. `None` when the options leave it out.
+fn found_link(hit: find::Hit, options: &FindOptions) -> Option<AppLink> {
+    if !options.wants(hit.flags) || hit.confidence < options.min_confidence {
+        return None;
+    }
+    let mut link = app_link(&hit.url);
+    // Telegram's other hosts ("telegram.me") count as "t.me", as in `Link::host`.
+    if options.allows(&opened_host(&link)) || options.allows(&link.host) {
+        return None;
+    }
+    link.span = Some(Span::new(hit.start, hit.end));
+    link.confidence = hit.confidence;
+    let about_url = std::mem::replace(&mut link.reasons, written(hit.flags));
+    link.reasons.extend(about_url);
+    Some(link)
+}
+
+/// Every link in `text`, each with the app it leads to, where it sits and
+/// how it was written. [`app_links_with`] with the default options.
+///
+/// ```
+/// use targa_links::{app_links, Form};
+///
+/// let text = "new group: chat . whatsapp . com / AbCdEf123";
+/// let links = app_links(text);
+/// assert_eq!(links[0].url, "https://chat.whatsapp.com/AbCdEf123");
+/// assert_eq!((links[0].app.as_str(), links[0].form), ("whatsapp", Form::Invite));
+/// assert_eq!(links[0].handle_or_code.as_deref(), Some("AbCdEf123"));
+/// assert_eq!(links[0].span.unwrap().slice(text), Some("chat . whatsapp . com / AbCdEf123"));
+/// assert!(links[0].has_reason("spaced"));
+/// ```
+pub fn app_links(text: &str) -> Vec<AppLink> {
+    app_links_with(text, &FindOptions::default())
+}
+
+/// Every link in `text` as an [`AppLink`], read as `options` say.
+///
+/// The same links as [`findings_with`], with the app, form, host and handle
+/// or code as separate fields. Links come in the order they stand in the
+/// text.
+///
+/// ```
+/// use targa_links::{app_links_with, Confidence, FindOptions};
+///
+/// let options = FindOptions::new().allow("discord.com");
+/// let links = app_links_with("discord.com/invite/abc and discord.gg/xyz", &options);
+/// assert_eq!(links.len(), 1);
+/// assert_eq!(links[0].label(), "discord_invite");
+/// assert_eq!(links[0].confidence, Confidence::High);
+/// ```
+pub fn app_links_with(text: &str, options: &FindOptions) -> Vec<AppLink> {
+    let hits = find::scan(text, apps::Rules::get());
+    let mut links: Vec<AppLink> = hits.into_iter().filter_map(|hit| found_link(hit, options)).collect();
+    if options.mentions && options.min_confidence <= Confidence::Medium && !options.allows("t.me") {
+        let mut taken = links.iter().filter_map(|link| link.span).peekable();
+        let mut mentions = Vec::new();
+        for name in scan::mentions(text) {
+            // `name` is a piece of `text`; the "@" stands just before it.
+            let start = (name.as_ptr() as usize - text.as_ptr() as usize).saturating_sub(1);
+            let span = Span::new(start, start + 1 + name.len());
+            while taken.peek().is_some_and(|other| other.end <= span.start) {
+                taken.next();
+            }
+            if taken.peek().is_some_and(|other| other.start < span.end) {
+                continue; // Inside a link already found.
+            }
+            let mut link = app_link(&format!("https://t.me/{name}"));
+            link.span = Some(span);
+            link.confidence = Confidence::Medium;
+            link.reasons = vec![apps::reason("mention", "An @username, which Telegram opens as a link.")];
+            mentions.push(link);
+        }
+        links.extend(mentions);
+        links.sort_by_key(|link| link.span.map(|span| span.start));
+    }
+    links
+}
+
+/// Every link in `text`, as the [`Finding`] the Targa tools share.
+/// [`findings_with`] with the default options.
+///
+/// One finding per link, in the order they stand in the text:
+///
+/// - `kind` is [`FindingKind::Link`];
+/// - `label` says which app the link leads to and what it does there
+///   ("whatsapp_invite", "telegram_bot", ...; see [`AppLink::label`]), or
+///   "web";
+/// - `value` is the link as a normal absolute URL, whatever way it was
+///   written;
+/// - `span` is where it sits in `text`, in bytes;
+/// - `confidence` says how sure the scanner is that this is a link;
+/// - `reasons` say how it was written (`plain`, `no_scheme`, `spaced`,
+///   `defanged`, `dot_as_word`, `dot_lookalike`, `fullwidth`,
+///   `invisible_characters`), what stands out about it (`shortener`,
+///   `punycode_host`, `ip_host`, `credentials_in_url`) and why it may not
+///   be a link after all (`uncommon_tld`, `product_name`).
+///
+/// ```
+/// use targa_links::{findings, Confidence, FindingKind};
+///
+/// let text = "Écrivez-nous: wa . me/15551234567 ou hxxps://discord[.]gg/AbCd, сайт ｅｘａｍｐｌｅ．ｃｏｍ";
+/// let found = findings(text);
+/// let seen: Vec<_> = found.iter().map(|f| (f.label.as_str(), f.value.as_str())).collect();
+/// assert_eq!(
+///     seen,
+///     [
+///         ("whatsapp_message", "https://wa.me/15551234567"),
+///         ("discord_invite", "https://discord.gg/AbCd"),
+///         ("web", "https://example.com"),
+///     ]
+/// );
+/// assert_eq!(found[0].kind, FindingKind::Link);
+/// assert_eq!(found[0].span.unwrap().slice(text), Some("wa . me/15551234567"));
+/// assert_eq!(found[1].span.unwrap().slice(text), Some("hxxps://discord[.]gg/AbCd"));
+/// assert_eq!(found[2].span.unwrap().slice(text), Some("ｅｘａｍｐｌｅ．ｃｏｍ"));
+/// assert!(found[0].has_reason("spaced") && found[1].has_reason("defanged") && found[2].has_reason("fullwidth"));
+/// assert_eq!(found[0].confidence, Confidence::High);
+///
+/// // Honest text stays honest.
+/// assert!(findings("Fixed in main.rs, see report.pdf (v1.2.3), e.g. at 3.14. Mail me: a@b.com").is_empty());
+/// ```
+pub fn findings(text: &str) -> Vec<Finding> {
+    findings_with(text, &FindOptions::default())
+}
+
+/// Every link in `text` as a [`Finding`], read as `options` say: an allow
+/// list, which ways of writing a link to report, the lowest confidence.
+///
+/// ```
+/// use targa_links::{findings_with, FindOptions};
+///
+/// let options = FindOptions::new().allow("myforum.example").mentions(true);
+/// let found = findings_with("myforum.example/t/42, t[.]me/+AbCdEf and @some_channel", &options);
+/// let labels: Vec<_> = found.iter().map(|f| f.label.as_str()).collect();
+/// assert_eq!(labels, ["telegram_invite", "telegram_profile"]);
+/// ```
+pub fn findings_with(text: &str, options: &FindOptions) -> Vec<Finding> {
+    app_links_with(text, options).into_iter().map(Finding::from).collect()
+}
+
+/// The links behind words in `marked`, then the links in the rest of the
+/// text, in order.
+fn marked_findings(text: &str, marked: Vec<markup::Marked>, options: &FindOptions) -> Vec<Finding> {
+    let rules = apps::Rules::get();
+    // The text without the marked links, every other byte in its place.
+    let mut rest = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut found = Vec::new();
+    for link in marked {
+        rest.push_str(&text[copied..link.start]);
+        rest.extend(std::iter::repeat(' ').take(link.end - link.start));
+        copied = link.end;
+        // The target counts when it reads as a link from its first character.
+        let hits = find::scan(&link.target, rules);
+        let Some(hit) = hits.into_iter().next().filter(|hit| hit.start == 0) else {
+            continue;
+        };
+        let Some(mut target) = found_link(hit, options) else {
+            continue;
+        };
+        target.span = Some(Span::new(link.start, link.end));
+        target.confidence = Confidence::High;
+        if let Some(label) = link.label.as_deref() {
+            target.reasons.push(apps::reason(
+                "behind_text",
+                "The link is behind other words or an image.",
+            ));
+            if is_deceptive(label, &target.url) {
+                target.reasons.push(apps::reason(
+                    "label_mismatch",
+                    "The words shown read as a different link than the one they lead to.",
+                ));
+            }
+        }
+        found.push(Finding::from(target));
+    }
+    rest.push_str(&text[copied..]);
+    found.extend(findings_with(&rest, options));
+    found.sort_by_key(|finding| finding.span.map(|span| span.start));
+    found
+}
+
+/// Every link in Markdown `text`: the targets of `[words](url)` and
+/// `![alt](url)`, and the links written in the rest of the text.
+///
+/// A link behind words spans the whole `[words](url)`, has high confidence
+/// and the reason `behind_text`; when the words themselves read as a
+/// different link ([`is_deceptive`]) it also has `label_mismatch`. The
+/// words are not searched for links of their own. Targets without a host,
+/// such as "/page" or "#top", are left out.
+///
+/// ```
+/// use targa_links::{findings_markdown, FindOptions};
+///
+/// let text = "Log in at [paypal.com](https://paypa1.example/login) or [our group](https://chat.whatsapp.com/AbC), see also example.org";
+/// let found = findings_markdown(text, &FindOptions::new());
+/// assert_eq!(found.len(), 3);
+/// assert_eq!(found[0].value, "https://paypa1.example/login");
+/// assert!(found[0].has_reason("behind_text") && found[0].has_reason("label_mismatch"));
+/// assert_eq!(found[0].span.unwrap().slice(text), Some("[paypal.com](https://paypa1.example/login)"));
+/// assert_eq!(found[1].label, "whatsapp_invite");
+/// assert!(!found[1].has_reason("label_mismatch"));
+/// assert_eq!(found[2].value, "https://example.org");
+/// ```
+pub fn findings_markdown(text: &str, options: &FindOptions) -> Vec<Finding> {
+    marked_findings(text, markup::markdown(text), options)
+}
+
+/// Every link in HTML `text`: the `href` of each `<a>`, and the links
+/// written in the rest of the text (also inside other tags).
+///
+/// A link in an `<a>` spans the element up to its `</a>`, has high
+/// confidence and the reason `behind_text`; when the words inside read as a
+/// different link ([`is_deceptive`]) it also has `label_mismatch`.
+/// Character references in the `href` and the words (`&amp;`, `&#46;`) are
+/// read. This is a reader for message markup, not an HTML parser: comments,
+/// scripts and styles are read as text.
+///
+/// ```
+/// use targa_links::{findings_html, FindOptions};
+///
+/// let text = r#"<p>Visit <a href="https://t.me/+AbCdEf">telegram.org</a> or <a href='/help'>help</a></p>"#;
+/// let found = findings_html(text, &FindOptions::new());
+/// assert_eq!(found.len(), 1);
+/// assert_eq!((found[0].label.as_str(), found[0].value.as_str()), ("telegram_invite", "https://t.me/+AbCdEf"));
+/// assert!(found[0].has_reason("label_mismatch"));
+/// assert_eq!(found[0].span.unwrap().slice(text), Some(r#"<a href="https://t.me/+AbCdEf">telegram.org</a>"#));
+/// ```
+pub fn findings_html(text: &str, options: &FindOptions) -> Vec<Finding> {
+    marked_findings(text, markup::html(text), options)
 }
 
 /// The examples in the README, run as tests.

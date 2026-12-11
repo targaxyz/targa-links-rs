@@ -138,7 +138,7 @@ fn special(url: &str) -> String {
 /// Code points host parsing drops (UTS #46 "ignored" after NFKC, as WHATWG
 /// URL parsers apply it): soft hyphen, zero width space, word joiner,
 /// variation selectors, Hangul fillers and the like. "t\u{ad}.me" opens t.me.
-fn is_ignored(c: char) -> bool {
+pub(crate) fn is_ignored(c: char) -> bool {
     matches!(
         c,
         '\u{ad}'
@@ -203,7 +203,7 @@ fn percent_decode(s: &str) -> String {
 /// The host of `authority` as a browser opens it: no user or port,
 /// percent-decoded, fullwidth letters and dots folded (NFKC, UTS #46 dots),
 /// ignored code points such as a soft hyphen dropped.
-fn host_of(authority: &str) -> String {
+pub(crate) fn host_of(authority: &str) -> String {
     let host = authority.rsplit('@').next().unwrap_or("");
     let no_digits = host.trim_end_matches(|c: char| c.is_ascii_digit());
     let host = no_digits.strip_suffix(':').unwrap_or(host);
@@ -393,4 +393,49 @@ pub(crate) fn absolute(url: &str) -> String {
     } else {
         format!("https://{url}")
     }
+}
+
+/// A URL in the parts the app rules match on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Split {
+    /// The scheme in lower case.
+    pub(crate) scheme: String,
+    /// True for `http` and `https`.
+    pub(crate) web: bool,
+    /// What stands between "//" and the path, as written.
+    pub(crate) authority: String,
+    /// The host as a browser opens it (see [`host_of`]).
+    pub(crate) host: String,
+    pub(crate) path: String,
+    pub(crate) query: Option<String>,
+    pub(crate) fragment: Option<String>,
+}
+
+/// `url` split into its parts, read as a browser reads it. `url` must carry
+/// a scheme (see [`absolute`]).
+pub(crate) fn split(url: &str) -> Option<Split> {
+    let url = clean(url);
+    let scheme = parts(&url)?.scheme.to_ascii_lowercase();
+    let rewritten;
+    let text: &str = if SPECIAL.contains(&scheme.as_str()) {
+        rewritten = special(&url);
+        &rewritten
+    } else {
+        &url
+    };
+    let (text, fragment) = match text.split_once('#') {
+        Some((text, fragment)) => (text, Some(fragment.to_owned())),
+        None => (text, None),
+    };
+    let p = parts(text)?;
+    let authority = p.authority.unwrap_or("");
+    Some(Split {
+        web: matches!(scheme.as_str(), "http" | "https"),
+        scheme,
+        authority: authority.to_owned(),
+        host: host_of(authority),
+        path: p.path.to_owned(),
+        query: p.query.map(str::to_owned),
+        fragment,
+    })
 }

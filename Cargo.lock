@@ -87,11 +87,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "targa-finding"
+version = "0.1.0"
+source = "git+https://github.com/targaxyz/targa-rs#81cfbe64c62c4e21cf802aa8eed667983c088579"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "targa-links"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
+ "targa-finding",
  "unicode-normalization",
  "unicode-properties",
 ]
