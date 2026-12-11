@@ -9,6 +9,16 @@ Telegram functions (`extract`, `find_links`, `classify`,
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-11
+
+### Changed
+
+- Test corpora now use fictional or unassigned phone ranges, example domains,
+  sample mailboxes and demo handles, so no test entry can point at a real
+  person or account. Their shared home is
+  [targa-testdata](https://github.com/targaxyz/targa-testdata). No change to
+  the library.
+
 ## [0.2.0] - 2026-12-11
 
 Links on any platform. Everything here is added; `extract`, `find_links`,
