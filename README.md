@@ -379,7 +379,7 @@ instead of the link) and `deceptive`.
 | | `GroupLinkOptions { channel }` | Build a link for a channel: needs at least one right, takes no source. |
 
 These functions give the same answers as the Python package
-[targa-links](https://github.com/targaxyz/targa-links) 0.1.2 and its
+[targa-links](https://github.com/targaxyz/targa-links-py) 0.1.2 and its
 [JavaScript port](https://github.com/targaxyz/targa-links-js): the tests
 replay 653 recorded cases from Python (`tests/vectors.json`). What differs:
 which characters are letters follows the Unicode tables of the Unicode

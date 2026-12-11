@@ -5,7 +5,7 @@ All notable changes to this crate are written here. The format follows
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The
 Telegram functions (`extract`, `find_links`, `classify`,
 `add_to_group_link`) reproduce the Python package
-[targa-links](https://github.com/targaxyz/targa-links) 0.1.2.
+[targa-links](https://github.com/targaxyz/targa-links-py) 0.1.2.
 
 ## [Unreleased]
 
