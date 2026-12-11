@@ -5,3 +5,4 @@
 /fuzz/artifacts/
 /fuzz/Cargo.lock
 /fuzz/coverage/
+.DS_Store
