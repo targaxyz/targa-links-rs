@@ -29,7 +29,7 @@ fn codes(finding: &Finding) -> Vec<&str> {
 
 #[test]
 fn spans_are_bytes_of_the_original_text() {
-    let text = "Привет 😀 пиши: t . me / +AbC-dEf, или ｗａ．ｍｅ/15551234567 — «exa\u{200b}mple.com/ü» 加群discord.gg/AbC进群";
+    let text = "Привет 😀 пиши: t . me / +AbC-dEf, или ｗａ．ｍｅ/12025550123 — «exa\u{200b}mple.com/ü» 加群discord.gg/AbC进群";
     let found = findings(text);
     assert_eq!(
         seen(text, &found),
@@ -37,8 +37,8 @@ fn spans_are_bytes_of_the_original_text() {
             ("telegram_invite", "https://t.me/+AbC-dEf", "t . me / +AbC-dEf"),
             (
                 "whatsapp_message",
-                "https://wa.me/15551234567",
-                "ｗａ．ｍｅ/15551234567"
+                "https://wa.me/12025550123",
+                "ｗａ．ｍｅ/12025550123"
             ),
             ("web", "https://example.com/ü", "exa\u{200b}mple.com/ü"),
             ("discord_invite", "https://discord.gg/AbC", "discord.gg/AbC"),
@@ -71,8 +71,8 @@ fn every_way_of_writing_has_its_reason() {
         ("https : // example . com", "https://example.com", &["spaced"]),
         ("t . me / some_name", "https://t.me/some_name", &["no_scheme", "spaced"]),
         (
-            "wa . me/15551234567",
-            "https://wa.me/15551234567",
+            "wa . me/12025550123",
+            "https://wa.me/12025550123",
             &["no_scheme", "spaced"],
         ),
         ("example dot com", "https://example.com", &["no_scheme", "dot_as_word"]),
@@ -129,7 +129,7 @@ fn dot_com_needs_a_reason_to_be_a_link() {
     // The rule, both ways. "dot" as a bare word is a link only when the
     // text around it says so.
     let links = [
-        ("visit getrich dot com today", "https://getrich.com", Confidence::Medium),
+        ("visit getrichdemo dot com today", "https://getrichdemo.com", Confidence::Medium),
         ("cheap-pills dot net", "https://cheap-pills.net", Confidence::Medium),
         ("www dot example dot org", "https://www.example.org", Confidence::Medium),
         (
@@ -222,7 +222,7 @@ fn honest_text_is_not_a_link() {
         // Abbreviations.
         "e.g. i.e. a.m. p.m. 9 a.m.to 5 p.m. U.S. Ph.D. e.g.it",
         // Email addresses are left to the contacts tool.
-        "a@b.com john.doe@example.com first.last@company.co.uk",
+        "a@example.com john.doe@example.com first.last@example.ltd.uk",
         // Usernames with dots.
         "john.doe @mary.jane99 jane_doe.92",
         // Code.
@@ -258,7 +258,7 @@ fn confidence() {
         // An explicit scheme or a known app host: high.
         ("https://anything.example/x", Confidence::High),
         ("tg://resolve?domain=some_name", Confidence::High),
-        ("whatsapp://send?phone=15551234567", Confidence::High),
+        ("whatsapp://send?phone=12025550123", Confidence::High),
         ("t.me/some_name", Confidence::High),
         ("discord.gg", Confidence::High),
         ("example[.]top", Confidence::High),
@@ -322,16 +322,16 @@ fn links_end_where_the_sentence_goes_on() {
 fn apps_and_forms() {
     let cases = [
         ("https://chat.whatsapp.com/AbC123", "whatsapp_invite", Some("AbC123")),
-        ("https://wa.me/15551234567", "whatsapp_message", Some("15551234567")),
+        ("https://wa.me/12025550123", "whatsapp_message", Some("12025550123")),
         (
-            "https://api.whatsapp.com/send?phone=15551234567",
+            "https://api.whatsapp.com/send?phone=12025550123",
             "whatsapp_message",
-            Some("15551234567"),
+            Some("12025550123"),
         ),
         (
-            "whatsapp://send?phone=15551234567",
+            "whatsapp://send?phone=12025550123",
             "whatsapp_message",
-            Some("15551234567"),
+            Some("12025550123"),
         ),
         (
             "https://whatsapp.com/channel/0029VaAbC",
@@ -343,7 +343,7 @@ fn apps_and_forms() {
         ("https://t.me/some_name", "telegram_profile", Some("some_name")),
         ("https://t.me/some_bot?start=x", "telegram_bot", Some("some_bot")),
         ("https://t.me/some_bot/app", "telegram_bot", Some("some_bot")),
-        ("https://t.me/+15551234567", "telegram_message", Some("15551234567")),
+        ("https://t.me/+12025550123", "telegram_message", Some("12025550123")),
         ("https://t.me/some_name/123", "telegram_web", Some("some_name")),
         ("tg://join?invite=AbCdEf", "telegram_invite", Some("AbCdEf")),
         ("https://discord.gg/AbCdEf", "discord_invite", Some("AbCdEf")),
@@ -355,9 +355,9 @@ fn apps_and_forms() {
             Some("1234567890"),
         ),
         (
-            "https://signal.me/#p/+15551234567",
+            "https://signal.me/#p/+12025550123",
             "signal_message",
-            Some("+15551234567"),
+            Some("+12025550123"),
         ),
         ("https://signal.group/#CjQKIAbc", "signal_invite", Some("CjQKIAbc")),
         ("sgnl://signal.group/#CjQKIAbc", "signal_invite", Some("CjQKIAbc")),
@@ -386,9 +386,9 @@ fn apps_and_forms() {
         ),
         ("https://t.snapchat.com/AbCdEf", "snapchat_profile", Some("AbCdEf")),
         (
-            "viber://chat?number=%2B15551234567",
+            "viber://chat?number=%2B12025550123",
             "viber_message",
-            Some("%2B15551234567"),
+            Some("%2B12025550123"),
         ),
         ("viber://pa?chatURI=shopbot", "viber_bot", Some("shopbot")),
         ("https://invite.viber.com/?g2=AQAbc", "viber_invite", Some("AQAbc")),
@@ -458,9 +458,9 @@ fn allow_list() {
     }
     let shown = [
         "notexample.com",
-        "example.com.evil.net",
-        "https://example.com@evil.net/",
-        "https://evil.net/example.com",
+        "example.com.evil.example.net",
+        "https://example.com@evil.example/",
+        "https://evil.example/example.com",
         "example.org",
     ];
     for text in shown {
@@ -469,7 +469,7 @@ fn allow_list() {
     // A platform that is itself a chat app allows its own links.
     let own = FindOptions::new().allow("t.me").mentions(true);
     assert_eq!(findings_with("t . me/some_name @some_name telegram.me/x", &own), []);
-    assert_eq!(findings_with("wa.me/15551234567", &own).len(), 1);
+    assert_eq!(findings_with("wa.me/12025550123", &own).len(), 1);
 }
 
 #[test]
@@ -509,7 +509,7 @@ fn deceptive_labels() {
 #[test]
 fn markdown() {
     let text = "É [bank.com](https://203.0.113.7/login \"title\") and ![logo](cdn.example.net/l.png), \
-                [docs](/docs/intro) [mail](mailto:a@b.com) [top](#top) then t[.]me/+AbC [x](hxxp://c[.]example[.]com)";
+                [docs](/docs/intro) [mail](mailto:a@example.com) [top](#top) then t[.]me/+AbC [x](hxxp://c[.]example[.]com)";
     let found = findings_markdown(text, &FindOptions::new());
     assert_eq!(
         seen(text, &found),

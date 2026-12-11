@@ -34,28 +34,28 @@ message straight from JSON: `cargo add targa-links --features serde`.
 ```rust
 use targa_links::{findings, findings_with, Confidence, FindOptions};
 
-let text = "Écris-moi 👉 wa . me/15551234567 ou hxxps://discord[.]gg/AbCd, site: ｅｘａｍｐｌｅ．ｃｏｍ";
+let text = "Écris-moi 👉 wa . me/12025550123 ou hxxps://discord[.]gg/AbCd, site: ｅｘａｍｐｌｅ．ｃｏｍ";
 let found = findings(text);
 
 let seen: Vec<_> = found.iter().map(|f| (f.label.as_str(), f.value.as_str())).collect();
 assert_eq!(
     seen,
     [
-        ("whatsapp_message", "https://wa.me/15551234567"),
+        ("whatsapp_message", "https://wa.me/12025550123"),
         ("discord_invite", "https://discord.gg/AbCd"),
         ("web", "https://example.com"),
     ]
 );
 
 // Where it was, in bytes of the original text, and how it was written.
-assert_eq!(found[0].span.unwrap().slice(text), Some("wa . me/15551234567"));
+assert_eq!(found[0].span.unwrap().slice(text), Some("wa . me/12025550123"));
 assert_eq!(found[0].confidence, Confidence::High);
 assert!(found[0].has_reason("spaced"));
 assert!(found[1].has_reason("defanged"));
 assert!(found[2].has_reason("fullwidth"));
 
 // Honest text stays honest.
-assert!(findings("Fixed in main.rs, see report.pdf (v1.2.3), e.g. at 3.14. Mail: a@b.com").is_empty());
+assert!(findings("Fixed in main.rs, see report.pdf (v1.2.3), e.g. at 3.14. Mail: a@example.com").is_empty());
 
 // Your own links are not findings.
 let options = FindOptions::new().allow("myapp.example");
@@ -178,7 +178,7 @@ domain (IANA's list, bundled) and does not look like something else:
   code); `3.14`, `v1.2.3`, `192.168.1.1` (numbers); `end.Start`, `Stop.Now`
   (a capital after a full stop starts a sentence); `ok.thanks` (no such
   top-level domain); `e.g.`, `a.m.`, `e.g.it` (initials); `i18n.CODES` (a
-  constant in code); `a@b.com` (an email address: left to a contacts tool);
+  constant in code); `a@example.com` (an email address: left to a contacts tool);
   `@john.doe` and `john.doe` (usernames).
 - `Node.js`, `Vue.js` are not links. `asp.net` and `socket.io` are product
   names that are also real domains: reported with low confidence and the
@@ -257,7 +257,7 @@ assert_eq!(found[0].value, "https://evil.example.net");
 
 | Option | Default | Meaning |
 |---|---|---|
-| `allow(host)` | none | Hosts that are your own and are never reported. An entry covers the host and every subdomain: `example.com` covers `www.example.com` and `a.b.example.com`, not `notexample.com` or `example.com.evil.net`. The host compared is the one a browser would open, so `https://example.com@evil.net` is still reported. `t.me` also covers `telegram.me` and `telegram.dog`. |
+| `allow(host)` | none | Hosts that are your own and are never reported. An entry covers the host and every subdomain: `example.com` covers `www.example.com` and `a.b.example.com`, not `notexample.com` or `example.com.evil.example.net`. The host compared is the one a browser would open, so `https://example.com@evil.example` is still reported. `t.me` also covers `telegram.me` and `telegram.dog`. |
 | `plain(bool)` | on | Links written in full, with a scheme. |
 | `schemeless(bool)` | on | Links written without a scheme. |
 | `disguised(bool)` | on | Defanged, spaced-out, spelled-out, fullwidth and invisible-character links. |
@@ -300,7 +300,7 @@ let message = Message {
     text: Some("Free gift: t . me/+Secret, details here".into()),
     // "details" hides a link; offsets count UTF-16 units, as Telegram sends them.
     entities: vec![MessageEntity::text_link(27, 7, "https://evil.example")],
-    reply_markup: Some(vec![vec![InlineKeyboardButton::url("Claim", "https://t.me/claim_bot?start=x")]].into()),
+    reply_markup: Some(vec![vec![InlineKeyboardButton::url("Claim", "https://t.me/claim_demo_bot?start=x")]].into()),
     ..Message::default()
 };
 
@@ -311,7 +311,7 @@ assert_eq!(
     [
         "spaced invite https://t.me/+Secret",
         "hidden web https://evil.example",
-        "button bot https://t.me/claim_bot?start=x",
+        "button bot https://t.me/claim_demo_bot?start=x",
     ]
 );
 
@@ -361,7 +361,7 @@ exist. `classify`, and the `kind` of every `Link`, is one of:
 | `Username` | A public user, group or channel: `t.me/name`, `name.t.me`, `tg://resolve?domain=name`. |
 | `User` | A user by numeric id: `tg://user?id=…`. |
 | `Message` | A message or story: `t.me/name/123`, `t.me/c/…`. |
-| `Phone` | A phone number link: `t.me/+15551234567`. |
+| `Phone` | A phone number link: `t.me/+12025550123`. |
 | `Proxy` | A proxy server setting: `t.me/proxy?…`, `t.me/socks?…`. |
 | `Telegram` | Any other Telegram link (stickers, themes, boosts, ...). |
 | `Web` | Everything else. |

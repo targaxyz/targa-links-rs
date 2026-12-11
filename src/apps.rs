@@ -30,7 +30,7 @@ const MAX_HOST: usize = 253;
 /// use targa_links::{app_link, Form};
 ///
 /// assert_eq!(app_link("https://chat.whatsapp.com/AbCdEf123").form, Form::Invite);
-/// assert_eq!(app_link("https://wa.me/15551234567").form, Form::Message);
+/// assert_eq!(app_link("https://wa.me/12025550123").form, Form::Message);
 /// assert_eq!(Form::Profile.as_str(), "profile");
 /// assert_eq!(Form::Invite.to_string(), "invite");
 /// ```
@@ -170,10 +170,10 @@ impl AppLink {
     /// ```
     /// use targa_links::{app_link, Confidence, FindingKind};
     ///
-    /// let finding = app_link("https://wa.me/15551234567").to_finding();
+    /// let finding = app_link("https://wa.me/12025550123").to_finding();
     /// assert_eq!(finding.kind, FindingKind::Link);
     /// assert_eq!(finding.label, "whatsapp_message");
-    /// assert_eq!(finding.value, "https://wa.me/15551234567");
+    /// assert_eq!(finding.value, "https://wa.me/12025550123");
     /// assert_eq!(finding.confidence, Confidence::High);
     /// ```
     pub fn to_finding(&self) -> Finding {
@@ -614,13 +614,13 @@ pub(crate) fn reason(code: &str, detail: &str) -> Reason {
 /// ```
 /// use targa_links::{app_link, Form, Kind};
 ///
-/// let link = app_link("https://api.whatsapp.com/send?phone=15551234567&text=hi");
-/// assert_eq!((link.label().as_str(), link.handle_or_code.as_deref()), ("whatsapp_message", Some("15551234567")));
+/// let link = app_link("https://api.whatsapp.com/send?phone=12025550123&text=hi");
+/// assert_eq!((link.label().as_str(), link.handle_or_code.as_deref()), ("whatsapp_message", Some("12025550123")));
 ///
 /// let link = app_link("t.me/+AbCdEf");
 /// assert_eq!((link.app.as_str(), link.form, link.telegram), ("telegram", Form::Invite, Some(Kind::Invite)));
 ///
-/// assert_eq!(app_link("https://signal.me/#p/+15551234567").label(), "signal_message");
+/// assert_eq!(app_link("https://signal.me/#p/+12025550123").label(), "signal_message");
 /// assert_eq!(app_link("viber://pa?chatURI=shopbot").label(), "viber_bot");
 /// assert_eq!(app_link("https://www.instagram.com/some.user/").label(), "instagram_profile");
 /// assert_eq!(app_link("https://www.instagram.com/p/Cabc/").label(), "instagram_web");

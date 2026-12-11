@@ -53,8 +53,8 @@ fn classify_kinds() {
         ("t.me/durov/s/5", Kind::Message),
         ("t.me/c/123/45", Kind::Message),
         ("tg://privatepost?channel=1&post=2", Kind::Message),
-        ("t.me/+15551234567", Kind::Phone),
-        ("tg://resolve?phone=15551234567", Kind::Phone),
+        ("t.me/+12025550123", Kind::Phone),
+        ("tg://resolve?phone=12025550123", Kind::Phone),
         ("t.me/proxy?server=1.2.3.4&port=443", Kind::Proxy),
         ("t.me/socks?server=1.2.3.4", Kind::Proxy),
         ("t.me/addstickers/pack", Kind::Telegram),
@@ -63,7 +63,7 @@ fn classify_kinds() {
         ("https://telegram.org", Kind::Web),
         ("https://example.com/t.me/durov", Kind::Web),
         ("https://t.me.example.com/durov", Kind::Web),
-        ("mailto:a@b.com", Kind::Web),
+        ("mailto:a@example.com", Kind::Web),
     ];
     for (url, kind) in cases {
         assert_eq!(classify(url), kind, "{url}");
@@ -80,7 +80,7 @@ fn find_links_in_plain_text() {
 
 #[test]
 fn not_links() {
-    for text in ["file.txt", "v1.2.3", "e.g. this", "a@b.com", "user@example.com", "3.14"] {
+    for text in ["file.txt", "v1.2.3", "e.g. this", "a@example.com", "user@example.com", "3.14"] {
         assert!(find(text).iter().all(|link| link.source != Source::Text), "{text}");
     }
 }
@@ -94,18 +94,18 @@ fn unicode_domain() {
 #[test]
 fn spaced_telegram_links() {
     let texts = [
-        "t . me/scam_bot",
-        "t[.]me/scam_bot",
-        "t(.)me/scam_bot",
-        "t dot me/scam_bot",
-        "t\u{200b}.me/scam_bot",
-        "t\u{2024}me / scam_bot",
-        "TELEGRAM . ME/scam_bot",
+        "t . me/scam_demo_bot",
+        "t[.]me/scam_demo_bot",
+        "t(.)me/scam_demo_bot",
+        "t dot me/scam_demo_bot",
+        "t\u{200b}.me/scam_demo_bot",
+        "t\u{2024}me / scam_demo_bot",
+        "TELEGRAM . ME/scam_demo_bot",
     ];
     for text in texts {
         let links = find(text);
         let got: Vec<_> = links.iter().map(|l| (l.url.as_str(), l.source, l.kind)).collect();
-        assert_eq!(got, [("https://t.me/scam_bot", Source::Spaced, Kind::Bot)], "{text:?}");
+        assert_eq!(got, [("https://t.me/scam_demo_bot", Source::Spaced, Kind::Bot)], "{text:?}");
     }
 }
 
@@ -122,7 +122,7 @@ fn spaced_invite() {
 
 #[test]
 fn mentions() {
-    let links = find("DM @helpdesk_bot or @durov, not a@b.com or @abc");
+    let links = find("DM @helpdesk_bot or @durov, not a@example.com or @abc");
     let got: Vec<_> = links.iter().map(|l| (l.username.as_deref(), l.kind)).collect();
     assert_eq!(
         got,
@@ -133,17 +133,17 @@ fn mentions() {
 
 #[test]
 fn extract_every_source() {
-    let text = "Free gift t . me/+Secret, details here, write @gift_bot or visit example.org";
+    let text = "Free gift t . me/+Secret, details here, write @gift_demo_bot or visit example.org";
     let message = Message {
         text: Some(text.into()),
         entities: vec![
             MessageEntity::text_link(offset(text, "details"), 7, "https://evil.example/p"),
-            MessageEntity::new("mention", offset(text, "@gift_bot"), 9),
+            MessageEntity::new("mention", offset(text, "@gift_demo_bot"), 14),
             MessageEntity::new("url", offset(text, "example.org"), 11),
         ],
         reply_markup: Some(
             vec![
-                vec![InlineKeyboardButton::url("Claim", "https://t.me/claim_bot?start=x")],
+                vec![InlineKeyboardButton::url("Claim", "https://t.me/claim_demo_bot?start=x")],
                 vec![
                     InlineKeyboardButton::web_app("Open", "https://app.example"),
                     InlineKeyboardButton::login_url("Log in", "https://login.example"),
@@ -169,11 +169,11 @@ fn extract_every_source() {
             (Source::Text, Kind::Web, "https://example.org", None),
             (Source::Spaced, Kind::Invite, "https://t.me/+Secret", None),
             (Source::Hidden, Kind::Web, "https://evil.example/p", Some("details")),
-            (Source::Mention, Kind::Bot, "https://t.me/gift_bot", None),
+            (Source::Mention, Kind::Bot, "https://t.me/gift_demo_bot", None),
             (
                 Source::Button,
                 Kind::Bot,
-                "https://t.me/claim_bot?start=x",
+                "https://t.me/claim_demo_bot?start=x",
                 Some("Claim")
             ),
             (Source::Button, Kind::MiniApp, "https://app.example", Some("Open")),
@@ -395,9 +395,9 @@ fn names_match_the_other_ports() {
 #[test]
 fn hosts_read_as_a_browser_does() {
     let cases = [
-        // Browsers read "\" as "/" in http(s) URLs: this opens evil.com.
-        ("https://evil.com\\@t.me/durov", Kind::Web, "evil.com"),
-        ("https://evil.com\\t.me/durov", Kind::Web, "evil.com"),
+        // Browsers read "\" as "/" in http(s) URLs: this opens evil.example.
+        ("https://evil.example\\@t.me/durov", Kind::Web, "evil.example"),
+        ("https://evil.example\\t.me/durov", Kind::Web, "evil.example"),
         // Hosts as a browser opens them: percent-decoded, fullwidth folded.
         ("https://t%2Eme/+AbCdEf", Kind::Invite, "t.me"),
         ("https://ｔ.ｍｅ/+AbCdEf", Kind::Invite, "t.me"),
@@ -408,7 +408,7 @@ fn hosts_read_as_a_browser_does() {
         ("https:/t.me/+AbCdEf", Kind::Invite, "t.me"),
         ("https:\\\\t.me/+AbCdEf", Kind::Invite, "t.me"),
         // A backslash in the query is not a separator.
-        ("https://evil.com/?x=\\@t.me", Kind::Web, "evil.com"),
+        ("https://evil.example/?x=\\@t.me", Kind::Web, "evil.example"),
         // Code points host parsing ignores, raw or percent-encoded.
         ("https://t\u{ad}.me/+AbCdEf", Kind::Invite, "t.me"),
         ("https://t\u{200b}.me/durov", Kind::Username, "t.me"),
@@ -434,7 +434,7 @@ fn hosts_read_as_a_browser_does() {
 
 #[test]
 fn backslash_link_with_telegram_label_is_deceptive() {
-    let links = read(&one_button("https://evil.com\\@t.me/durov"));
+    let links = read(&one_button("https://evil.example\\@t.me/durov"));
     assert_eq!(links.len(), 1);
     assert!(links[0].deceptive);
 }
@@ -449,9 +449,9 @@ fn only_ascii_letters_count_as_ascii() {
 
 #[test]
 fn spaced_links_any_case() {
-    let links = find("T DOT ME/scam_bot and Telegram . Dog/other_bot");
+    let links = find("T DOT ME/scam_demo_bot and Telegram . Dog/other_bot");
     let urls: Vec<_> = links.iter().map(|link| link.url.as_str()).collect();
-    assert_eq!(urls, ["https://t.me/scam_bot", "https://t.me/other_bot"]);
+    assert_eq!(urls, ["https://t.me/scam_demo_bot", "https://t.me/other_bot"]);
 }
 
 // --- beyond the Python tests: entity offsets that point nowhere ---------------
@@ -504,7 +504,7 @@ fn bot_api_json_reads_directly() {
         "text": "Free gift: t . me/+Secret, details here",
         "entities": [{"type": "text_link", "offset": 27, "length": 7, "url": "https://evil.example"}],
         "reply_markup": {"inline_keyboard": [[
-            {"text": "Claim", "url": "https://t.me/claim_bot?start=x"},
+            {"text": "Claim", "url": "https://t.me/claim_demo_bot?start=x"},
             {"text": "Later", "callback_data": "later"}
         ]]}
     }"#;
@@ -516,7 +516,7 @@ fn bot_api_json_reads_directly() {
         [
             (Source::Spaced, Kind::Invite, "https://t.me/+Secret"),
             (Source::Hidden, Kind::Web, "https://evil.example"),
-            (Source::Button, Kind::Bot, "https://t.me/claim_bot?start=x"),
+            (Source::Button, Kind::Bot, "https://t.me/claim_demo_bot?start=x"),
         ]
     );
     let first = serde_json::to_value(&links[0]).unwrap();

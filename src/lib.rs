@@ -52,7 +52,7 @@
 //! let message = Message {
 //!     text: Some("Free gift: t . me/+Secret, details here".into()),
 //!     entities: vec![MessageEntity::text_link(27, 7, "https://evil.example")],
-//!     reply_markup: Some(vec![vec![InlineKeyboardButton::url("Claim", "https://t.me/claim_bot?start=x")]].into()),
+//!     reply_markup: Some(vec![vec![InlineKeyboardButton::url("Claim", "https://t.me/claim_demo_bot?start=x")]].into()),
 //!     ..Message::default()
 //! };
 //!
@@ -63,7 +63,7 @@
 //!     [
 //!         (Source::Spaced, Kind::Invite, "https://t.me/+Secret"),
 //!         (Source::Hidden, Kind::Web, "https://evil.example"),
-//!         (Source::Button, Kind::Bot, "https://t.me/claim_bot?start=x"),
+//!         (Source::Button, Kind::Bot, "https://t.me/claim_demo_bot?start=x"),
 //!     ]
 //! );
 //! ```
@@ -139,7 +139,7 @@ pub enum Kind {
     User,
     /// A message or story (`t.me/name/123`, `t.me/c/…`).
     Message,
-    /// A phone number link (`t.me/+15551234567`).
+    /// A phone number link (`t.me/+12025550123`).
     Phone,
     /// A proxy server setting (`t.me/proxy?…`, `t.me/socks?…`).
     Proxy,
@@ -209,7 +209,7 @@ pub const KINDS: [Kind; 11] = [
 /// ```
 /// use targa_links::{find_links, Options, Source};
 ///
-/// let links = find_links("t[.]me/scam_bot", Options::default());
+/// let links = find_links("t[.]me/scam_demo_bot", Options::default());
 /// assert_eq!(links[0].source, Source::Spaced);
 /// assert_eq!(Source::Spaced.as_str(), "spaced");
 /// assert!(Source::Text < Source::Button);
@@ -448,7 +448,7 @@ impl std::error::Error for Error {}
 /// assert_eq!(classify("tg://resolve?domain=durov"), Kind::Username);
 /// assert_eq!(classify("tg://user?id=42"), Kind::User);
 /// assert_eq!(classify("t.me/durov/123"), Kind::Message);
-/// assert_eq!(classify("t.me/+15551234567"), Kind::Phone);
+/// assert_eq!(classify("t.me/+12025550123"), Kind::Phone);
 /// assert_eq!(classify("t.me/proxy?server=1.2.3.4&port=443"), Kind::Proxy);
 /// assert_eq!(classify("t.me/addstickers/pack"), Kind::Telegram);
 /// assert_eq!(classify("https://example.com/t.me/durov"), Kind::Web);
@@ -531,7 +531,7 @@ pub fn is_deceptive(label_text: &str, url: &str) -> bool {
 /// assert_eq!((links[0].source, links[0].kind), (Source::Spaced, Kind::Invite));
 /// assert_eq!(links[0].param.as_deref(), Some("AbCdEf"));
 ///
-/// assert!(find_links("file.txt v1.2.3 a@b.com", Options::default()).is_empty());
+/// assert!(find_links("file.txt v1.2.3 a@example.com", Options::default()).is_empty());
 /// ```
 pub fn find_links(text: &str, options: Options) -> Vec<Link> {
     let mut found: Vec<Link> = Vec::new();
@@ -652,13 +652,13 @@ fn button_links(markup: &InlineKeyboardMarkup, found: &mut Vec<Link>) {
 /// ```
 /// use targa_links::{extract, InlineKeyboardButton, Kind, Message, MessageEntity, Options, Source};
 ///
-/// let text = "Free gift t . me/+Secret, details here, write @gift_bot or visit example.org";
+/// let text = "Free gift t . me/+Secret, details here, write @gift_demo_bot or visit example.org";
 /// let message = Message {
 ///     text: Some(text.into()),
 ///     entities: vec![
 ///         MessageEntity::text_link(26, 7, "https://evil.example/p"),
-///         MessageEntity::new("mention", 46, 9),
-///         MessageEntity::new("url", 65, 11),
+///         MessageEntity::new("mention", 46, 14),
+///         MessageEntity::new("url", 70, 11),
 ///     ],
 ///     reply_markup: Some(vec![vec![InlineKeyboardButton::web_app("Open", "https://app.example")]].into()),
 ///     ..Message::default()
@@ -672,7 +672,7 @@ fn button_links(markup: &InlineKeyboardMarkup, found: &mut Vec<Link>) {
 ///         (Source::Text, Kind::Web, "https://example.org"),
 ///         (Source::Spaced, Kind::Invite, "https://t.me/+Secret"),
 ///         (Source::Hidden, Kind::Web, "https://evil.example/p"),
-///         (Source::Mention, Kind::Bot, "https://t.me/gift_bot"),
+///         (Source::Mention, Kind::Bot, "https://t.me/gift_demo_bot"),
 ///         (Source::Button, Kind::MiniApp, "https://app.example"),
 ///     ]
 /// );
@@ -818,8 +818,8 @@ pub struct FindOptions {
     /// Hosts that are the platform's own and are never reported. An entry
     /// covers the host itself and every subdomain: "example.com" covers
     /// "example.com", "www.example.com" and "a.b.example.com", but not
-    /// "notexample.com" or "example.com.evil.net". The host is the one a
-    /// browser would open, so `https://example.com@evil.net` is not covered.
+    /// "notexample.com" or "example.com.evil.example.net". The host is the one a
+    /// browser would open, so `https://example.com@evil.example` is not covered.
     /// "t.me" also covers Telegram's other hosts, "telegram.me" and
     /// "telegram.dog".
     pub allow: Vec<String>,
@@ -873,8 +873,8 @@ impl FindOptions {
     ///
     /// let options = FindOptions::new().allow("myapp.example");
     /// assert!(findings_with("https://help.myapp.example/faq", &options).is_empty());
-    /// assert_eq!(findings_with("https://myapp.example.evil.net", &options).len(), 1);
-    /// assert_eq!(findings_with("https://myapp.example@evil.net", &options).len(), 1);
+    /// assert_eq!(findings_with("https://myapp.example.evil.example", &options).len(), 1);
+    /// assert_eq!(findings_with("https://myapp.example@evil.example", &options).len(), 1);
     /// ```
     #[must_use]
     pub fn allow(mut self, host: impl Into<String>) -> Self {
@@ -1154,26 +1154,26 @@ pub fn app_links_with(text: &str, options: &FindOptions) -> Vec<AppLink> {
 /// ```
 /// use targa_links::{findings, Confidence, FindingKind};
 ///
-/// let text = "Écrivez-nous: wa . me/15551234567 ou hxxps://discord[.]gg/AbCd, сайт ｅｘａｍｐｌｅ．ｃｏｍ";
+/// let text = "Écrivez-nous: wa . me/12025550123 ou hxxps://discord[.]gg/AbCd, сайт ｅｘａｍｐｌｅ．ｃｏｍ";
 /// let found = findings(text);
 /// let seen: Vec<_> = found.iter().map(|f| (f.label.as_str(), f.value.as_str())).collect();
 /// assert_eq!(
 ///     seen,
 ///     [
-///         ("whatsapp_message", "https://wa.me/15551234567"),
+///         ("whatsapp_message", "https://wa.me/12025550123"),
 ///         ("discord_invite", "https://discord.gg/AbCd"),
 ///         ("web", "https://example.com"),
 ///     ]
 /// );
 /// assert_eq!(found[0].kind, FindingKind::Link);
-/// assert_eq!(found[0].span.unwrap().slice(text), Some("wa . me/15551234567"));
+/// assert_eq!(found[0].span.unwrap().slice(text), Some("wa . me/12025550123"));
 /// assert_eq!(found[1].span.unwrap().slice(text), Some("hxxps://discord[.]gg/AbCd"));
 /// assert_eq!(found[2].span.unwrap().slice(text), Some("ｅｘａｍｐｌｅ．ｃｏｍ"));
 /// assert!(found[0].has_reason("spaced") && found[1].has_reason("defanged") && found[2].has_reason("fullwidth"));
 /// assert_eq!(found[0].confidence, Confidence::High);
 ///
 /// // Honest text stays honest.
-/// assert!(findings("Fixed in main.rs, see report.pdf (v1.2.3), e.g. at 3.14. Mail me: a@b.com").is_empty());
+/// assert!(findings("Fixed in main.rs, see report.pdf (v1.2.3), e.g. at 3.14. Mail me: a@example.com").is_empty());
 /// ```
 pub fn findings(text: &str) -> Vec<Finding> {
     findings_with(text, &FindOptions::default())

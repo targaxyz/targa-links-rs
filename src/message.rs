@@ -26,7 +26,7 @@ where
 /// let message = Message {
 ///     text: Some("Free gift: t . me/+Secret, details here".into()),
 ///     entities: vec![MessageEntity::text_link(27, 7, "https://evil.example")],
-///     reply_markup: Some(vec![vec![InlineKeyboardButton::url("Claim", "https://t.me/claim_bot?start=x")]].into()),
+///     reply_markup: Some(vec![vec![InlineKeyboardButton::url("Claim", "https://t.me/claim_demo_bot?start=x")]].into()),
 ///     ..Message::default()
 /// };
 /// assert_eq!(extract(&message, Options::default()).len(), 3);
@@ -206,8 +206,8 @@ impl From<Vec<Vec<InlineKeyboardButton>>> for InlineKeyboardMarkup {
 /// ```
 /// use targa_links::InlineKeyboardButton;
 ///
-/// let button = InlineKeyboardButton::url("Claim", "https://t.me/claim_bot?start=x");
-/// assert_eq!(button.url.as_deref(), Some("https://t.me/claim_bot?start=x"));
+/// let button = InlineKeyboardButton::url("Claim", "https://t.me/claim_demo_bot?start=x");
+/// assert_eq!(button.url.as_deref(), Some("https://t.me/claim_demo_bot?start=x"));
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Deserialize))]
