@@ -80,7 +80,14 @@ fn find_links_in_plain_text() {
 
 #[test]
 fn not_links() {
-    for text in ["file.txt", "v1.2.3", "e.g. this", "a@example.com", "user@example.com", "3.14"] {
+    for text in [
+        "file.txt",
+        "v1.2.3",
+        "e.g. this",
+        "a@example.com",
+        "user@example.com",
+        "3.14",
+    ] {
         assert!(find(text).iter().all(|link| link.source != Source::Text), "{text}");
     }
 }
@@ -105,7 +112,11 @@ fn spaced_telegram_links() {
     for text in texts {
         let links = find(text);
         let got: Vec<_> = links.iter().map(|l| (l.url.as_str(), l.source, l.kind)).collect();
-        assert_eq!(got, [("https://t.me/scam_demo_bot", Source::Spaced, Kind::Bot)], "{text:?}");
+        assert_eq!(
+            got,
+            [("https://t.me/scam_demo_bot", Source::Spaced, Kind::Bot)],
+            "{text:?}"
+        );
     }
 }
 
@@ -143,7 +154,10 @@ fn extract_every_source() {
         ],
         reply_markup: Some(
             vec![
-                vec![InlineKeyboardButton::url("Claim", "https://t.me/claim_demo_bot?start=x")],
+                vec![InlineKeyboardButton::url(
+                    "Claim",
+                    "https://t.me/claim_demo_bot?start=x",
+                )],
                 vec![
                     InlineKeyboardButton::web_app("Open", "https://app.example"),
                     InlineKeyboardButton::login_url("Log in", "https://login.example"),

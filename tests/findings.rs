@@ -129,7 +129,11 @@ fn dot_com_needs_a_reason_to_be_a_link() {
     // The rule, both ways. "dot" as a bare word is a link only when the
     // text around it says so.
     let links = [
-        ("visit getrichdemo dot com today", "https://getrichdemo.com", Confidence::Medium),
+        (
+            "visit getrichdemo dot com today",
+            "https://getrichdemo.com",
+            Confidence::Medium,
+        ),
         ("cheap-pills dot net", "https://cheap-pills.net", Confidence::Medium),
         ("www dot example dot org", "https://www.example.org", Confidence::Medium),
         (
